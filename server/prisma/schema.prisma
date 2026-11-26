@@ -1,10 +1,12 @@
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum ResourceType {
@@ -48,6 +50,22 @@ enum RecoveryStatus {
   PROPOSED
   APPROVED
   COMPLETED
+  REJECTED
+}
+
+enum ScheduleType {
+  CLASS
+  LAB
+  EXAMINATION
+  PLACEMENT
+  EVENT
+  OTHER
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
 }
 
 model Department {
@@ -65,12 +83,16 @@ model CampusResource {
   building     String?
   capacity     Int?
   status       ResourceStatus @default(ACTIVE)
+
   departmentId String?
-  department   Department?    @relation(fields: [departmentId], references: [id])
+  department   Department? @relation(fields: [departmentId], references: [id])
+
   schedules CampusSchedule[]
+
   outgoingDependencies Dependency[] @relation("SourceResource")
   incomingDependencies Dependency[] @relation("TargetResource")
-  incidents             Incident[]
+
+  incidents Incident[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -80,7 +102,7 @@ model CampusResource {
 }
 
 model Dependency {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   sourceId    String
   targetId    String
   description String?
@@ -109,6 +131,7 @@ model Incident {
 
   notifications  Notification[]
   recoveryActions RecoveryAction[]
+  simulations    Simulation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -118,11 +141,11 @@ model Incident {
 }
 
 model Notification {
-  id           String             @id @default(cuid())
+  id            String             @id @default(cuid())
   recipientName String
   recipientRole String
-  message      String
-  status       NotificationStatus @default(UNREAD)
+  message       String
+  status        NotificationStatus @default(UNREAD)
 
   incidentId String
   incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
@@ -146,17 +169,41 @@ model RecoveryAction {
   updatedAt DateTime @updatedAt
 }
 
-enum ScheduleType {
-  CLASS
-  LAB
-  EXAMINATION
-  PLACEMENT
-  EVENT
-  OTHER
+model CampusSchedule {
+  id           String         @id @default(cuid())
+  title        String
+  type         ScheduleType
+  startTime    DateTime
+  endTime      DateTime
+  resourceId   String?
+  facultyName  String?
+  studentGroup String?
+  location     String?
+  status       ScheduleStatus @default(SCHEDULED)
+
+  resource CampusResource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([startTime, endTime])
+  @@index([resourceId])
+  @@index([facultyName])
+  @@index([studentGroup])
 }
 
-enum ScheduleStatus {
-  SCHEDULED
-  CANCELLED
-  COMPLETED
+model Simulation {
+  id            String   @id @default(cuid())
+  incidentId    String
+  summary       String
+  affectedCount Int      @default(0)
+  healthScore   Int      @default(100)
+  result        Json
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([incidentId])
+  @@index([createdAt])
 }
